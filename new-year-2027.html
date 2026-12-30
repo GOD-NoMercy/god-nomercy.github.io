@@ -67,13 +67,13 @@ tick();setInterval(()=>tick(),250);select.addEventListener('change',()=>tick());
 const particles=document.querySelector('.particles');for(let i=0;i<42;i++){let f=document.createElement('i');f.className='flake';f.style.cssText='left:'+Math.random()*100+'%;width:'+ (1+Math.random()*3)+'px;height:'+ (1+Math.random()*3)+'px;animation-duration:'+(7+Math.random()*12)+'s;animation-delay:-'+Math.random()*20+'s';particles.append(f)}
 document.getElementById('share').addEventListener('click',async()=>{const feedback=document.getElementById('feedback'),url=location.href;try{if(navigator.share){await navigator.share({title:'GOD — Новый год 2027',text:'⚔ Новогодний отсчёт GOD по всем часовым поясам России!',url});}else if(navigator.clipboard){await navigator.clipboard.writeText(url);feedback.textContent='Ссылка скопирована!';}else{feedback.textContent=url;}}catch(e){if(e.name!=='AbortError')feedback.textContent=url;}});
 
-const VOTE_API="https://god-timezone-votes.luxeseed64.chatgpt.site/api/votes";
+const VOTE_API="https://pamowvnkrplwpcseezrp.supabase.co/functions/v1/god-votes";
 const voteZone=document.getElementById("voteZone"),voteNick=document.getElementById("voteNick"),voteCity=document.getElementById("voteCity"),voteForm=document.getElementById("voteForm"),voteButton=document.getElementById("voteButton"),voteFeedback=document.getElementById("voteFeedback"),voteTotal=document.getElementById("voteTotal");
 for (const {z,n} of zones){const o=document.createElement("option");o.value=z;o.textContent="UTC+"+z+" · "+n;voteZone.append(o);}
 voteZone.value="3";
 let voterToken;let lastChoice=null;
 try{voterToken=localStorage.getItem("god.vote.token");lastChoice=JSON.parse(localStorage.getItem("god.vote.choice")||"null");}catch{}
-if(!voterToken){voterToken=crypto.randomUUID();try{localStorage.setItem("god.vote.token",voterToken);}catch{}}
+if(!voterToken){voterToken=typeof crypto.randomUUID==="function"?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,"0")).join("");try{localStorage.setItem("god.vote.token",voterToken);}catch{}}
 if(lastChoice){voteNick.value=lastChoice.nick||"";voteCity.value=lastChoice.city||"";voteZone.value=String(lastChoice.zone||3);voteButton.textContent="Изменить голос";}
 for(const card of list.children){const v=document.createElement("div");v.className="vote-meta";const count=document.createElement("div");count.className="vote-count";count.textContent="Голоса загружаются…";const tags=document.createElement("div");tags.className="vote-tags";v.append(count,tags);card.append(v);}
 function displayVotes(rows){
@@ -82,12 +82,14 @@ function displayVotes(rows){
  const wrap=card.querySelector(".vote-tags");wrap.replaceChildren();if(!voters.length){const empty=document.createElement("span");empty.className="vote-empty";empty.textContent="Пока нет голосов";wrap.append(empty);return;}
  for(const v of voters){const span=document.createElement("span");span.className="vote-chip";span.textContent=v.nick+(v.city?" · "+v.city:"");wrap.append(span);}});
 }
-async function refreshVotes(){try{const r=await fetch(VOTE_API,{cache:"no-store"});const data=await r.json();if(!r.ok||!Array.isArray(data.votes))throw Error();displayVotes(data.votes);}catch{voteTotal.textContent="Не удалось загрузить голоса";}}
+async function voteRequest(options={}){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);try{return await fetch(VOTE_API,{...options,signal:controller.signal,cache:"no-store"});}catch{throw Error("Нет связи с голосованием. Попробуйте ещё раз или откройте ссылку в браузере.");}finally{clearTimeout(timeout);}}
+let votesLoaded=false;
+async function refreshVotes(){try{const r=await voteRequest();const data=await r.json();if(!r.ok||!Array.isArray(data.votes))throw Error();displayVotes(data.votes);votesLoaded=true;}catch{if(!votesLoaded){voteTotal.textContent="Не удалось загрузить голоса · повторяем…";for(const card of list.children)card.querySelector(".vote-count").textContent="Голоса временно недоступны";}}}
 voteForm.addEventListener("submit",async e=>{e.preventDefault();voteButton.disabled=true;voteFeedback.classList.remove("vote-error");voteFeedback.textContent="Сохраняю голос…";
 const choice={nick:voteNick.value.trim(),city:voteCity.value.trim(),zone:Number(voteZone.value)};
-try{const r=await fetch(VOTE_API,{method:"POST",body:new URLSearchParams({...choice,token:voterToken})});const data=await r.json();if(!r.ok||!data.ok)throw Error(data.error||"Не удалось сохранить голос");try{localStorage.setItem("god.vote.choice",JSON.stringify(choice));}catch{}voteButton.textContent="Изменить голос";voteFeedback.textContent="✅ Голос учтён!";await refreshVotes();}
+try{const r=await voteRequest({method:"POST",body:new URLSearchParams({...choice,token:voterToken})});const data=await r.json();if(!r.ok||!data.ok)throw Error(data.error||"Не удалось сохранить голос");try{localStorage.setItem("god.vote.choice",JSON.stringify(choice));}catch{}voteButton.textContent="Изменить голос";voteFeedback.textContent="✅ Голос учтён!";await refreshVotes();}
 catch(err){voteFeedback.classList.add("vote-error");voteFeedback.textContent=err.message==="Failed to fetch"?"Нет связи с голосованием. Попробуйте ещё раз.":err.message;}finally{voteButton.disabled=false;}});
-refreshVotes();setInterval(refreshVotes,15000);
+refreshVotes();setInterval(refreshVotes,20000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshVotes();});
 
 </script>
 </body></html>
